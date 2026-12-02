@@ -1,0 +1,31 @@
+{
+  "name": "cyclone-clix-tracker",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "netlify dev --offline",
+    "vite": "vite --port 5173 --strictPort",
+    "build": "vite build",
+    "migrate": "node scripts/migrate.mjs",
+    "seed": "node scripts/seed.mjs",
+    "test": "node --test --test-concurrency=1 tests/unit.test.mjs tests/acceptance.test.mjs"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.2",
+    "bcryptjs": "^3.0.3",
+    "pg": "^8.16.3",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-router-dom": "^7.9.6",
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^5.1.1",
+    "netlify-cli": "^23.9.1",
+    "vite": "^7.2.4"
+  }
+}
