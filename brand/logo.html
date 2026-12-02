@@ -1,0 +1,68 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <style>
+    html, body { margin: 0; width: 1280px; height: 720px; background: #000; overflow: hidden; }
+  </style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <rect width="1280" height="720" fill="#000"/>
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFF238"/>
+      <stop offset="0.38" stop-color="#F9E535"/>
+      <stop offset="0.7" stop-color="#AEA025"/>
+      <stop offset="1" stop-color="#534C00"/>
+    </linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#62E17A"/>
+      <stop offset="0.4" stop-color="#24AA3D"/>
+      <stop offset="1" stop-color="#004E0D"/>
+    </linearGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#534C00" flood-opacity="0.9"/>
+    </filter>
+  </defs>
+
+  <g transform="translate(640 318)">
+    <rect x="-430" y="-168" width="860" height="250" rx="28" fill="none" stroke="#fff" stroke-width="10"/>
+    <rect x="-418" y="-156" width="836" height="226" rx="20" fill="none" stroke="#004E0D" stroke-width="8"/>
+    <rect x="-118" y="-148" width="236" height="46" rx="14" fill="#004E0D" stroke="#fff" stroke-width="4"/>
+    <text x="0" y="-116" text-anchor="middle" fill="#FFFFFF" font-family="Impact, Arial Black, sans-serif" font-size="28" letter-spacing="4">CYCLONE</text>
+    <g filter="url(#soft)">
+      <text x="3" y="62" text-anchor="middle" fill="#534C00" font-family="Impact, Arial Black, sans-serif" font-size="92" letter-spacing="3">CLIX TRACKER</text>
+      <text x="0" y="56" text-anchor="middle" fill="url(#gold)" stroke="#004E0D" stroke-width="4" paint-order="stroke" font-family="Impact, Arial Black, sans-serif" font-size="92" letter-spacing="3">CLIX TRACKER</text>
+    </g>
+  </g>
+
+  <g transform="translate(640 500)">
+    <path d="M8,-78
+      C78,-92 96,-20 54,2
+      C112,8 108,78 48,96
+      C70,150 -46,168 -62,112
+      C-130,96 -132,18 -74,-2
+      C-112,-28 -86,-88 8,-78 Z" fill="#fff"/>
+    <path d="M8,-64
+      C66,-76 80,-16 46,2
+      C96,10 90,70 40,86
+      C58,132 -36,146 -50,100
+      C-108,84 -110,16 -62,-2
+      C-94,-24 -72,-76 8,-64 Z" fill="url(#green)" stroke="#004E0D" stroke-width="3"/>
+    <path d="M-6,-18 C28,-28 36,8 8,16 C-24,6 -28,-8 -6,-18 Z" fill="#004E0D" opacity="0.45"/>
+    <path d="M4,28 C40,22 46,62 10,74 C-24,62 -20,36 4,28 Z" fill="#004E0D" opacity="0.4"/>
+    <path d="M-20,78 C18,70 28,104 -2,112 C-34,104 -40,84 -20,78 Z" fill="#F9E535" stroke="#534C00" stroke-width="2"/>
+    <ellipse cx="-16" cy="-18" rx="14" ry="16" fill="#fff" stroke="#004E0D" stroke-width="2"/>
+    <ellipse cx="16" cy="-16" rx="14" ry="16" fill="#fff" stroke="#004E0D" stroke-width="2"/>
+    <ellipse cx="-13" cy="-16" rx="5" ry="7" fill="#001a06"/>
+    <ellipse cx="19" cy="-14" rx="5" ry="7" fill="#001a06"/>
+    <path d="M-34,-38 L-12,-28" stroke="#004E0D" stroke-width="5" stroke-linecap="round"/>
+    <path d="M36,-36 L12,-26" stroke="#004E0D" stroke-width="5" stroke-linecap="round"/>
+    <path d="M-12,2 Q2,12 16,2" fill="none" stroke="#004E0D" stroke-width="3" stroke-linecap="round"/>
+    <path d="M-70,8 C-112,-8 -116,48 -68,46 L-58,28 C-78,30 -80,12 -70,8 Z" fill="#24AA3D" stroke="#fff" stroke-width="3"/>
+    <path d="M62,4 C108,-16 116,42 66,46 L56,26 C80,24 78,8 62,4 Z" fill="#24AA3D" stroke="#fff" stroke-width="3"/>
+  </g>
+</svg>
+</body>
+</html>
