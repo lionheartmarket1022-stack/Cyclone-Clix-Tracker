@@ -67,9 +67,16 @@ export function SettingsPage() {
       </form>
       <article className="card stack" style={{ marginBottom: 16 }}>
         <h2>Postback and pixel</h2>
-        <p className="small muted">Postback secret is {settings?.postback_configured ? "configured in the environment" : "missing"}. The secret itself is not shown here.</p>
-        <code>{settings?.pixel_template || "Loading…"}</code>
-        <code>{settings?.postback_template || ""}</code>
+        <p className="small muted">
+          {settings?.postback_configured
+            ? "The postback secret is configured and shown masked. The full value stays in POSTBACK_SECRET."
+            : "POSTBACK_SECRET is missing, so the template still has a placeholder."}
+          {" "}For ClickBank set the link param to tid. The network replaces {"{tid}"} with the click id and {"{amount}"} with the sale. Add {"&txid={txid}"} when it sends an order id.
+        </p>
+        <p className="small muted">Postback</p>
+        <code>{settings?.postback_template || "Loading…"}</code>
+        <p className="small muted">Pixel. {"{click_id}"} is the short id from the hop, or the click UUID.</p>
+        <code>{settings?.pixel_template || ""}</code>
       </article>
       <form className="card stack" onSubmit={savePassword}>
         <h2>Change password</h2>

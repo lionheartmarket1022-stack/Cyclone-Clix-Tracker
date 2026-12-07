@@ -17,6 +17,8 @@ const empty = {
   disclosure_text: "",
   network_warning_ack: false,
   bot_filter_enabled: true,
+  pass_click_id: true,
+  click_id_param: "cid",
   is_active: true,
   destinations: [blankDest()],
 };
@@ -45,6 +47,8 @@ export function LinkEditPage() {
           disclosure_text: payload.link.disclosure_text || "",
           network_warning_ack: payload.link.network_warning_ack,
           bot_filter_enabled: payload.link.bot_filter_enabled,
+          pass_click_id: payload.link.pass_click_id,
+          click_id_param: payload.link.click_id_param || "cid",
           is_active: payload.link.is_active,
           destinations: payload.link.destinations.map((dest) => ({
             id: dest.id,
@@ -140,7 +144,7 @@ export function LinkEditPage() {
             <h2>Conversion endpoints</h2>
             <p className="small muted">Pixel (one fire per click)</p>
             <code>{link.snippets.pixel}</code>
-            <p className="small muted">Postback secret is {link.snippets.postback_configured ? "configured" : "not configured"}.</p>
+            <p className="small muted">Postback secret is {link.snippets.postback_configured ? "configured and masked below" : "not configured"}.</p>
             <code>{link.snippets.postback}</code>
           </article>
         </div>
@@ -220,6 +224,24 @@ export function LinkEditPage() {
         {form.type === "rotator" ? (
           <button className="btn-secondary" type="button" onClick={() => setForm((current) => ({ ...current, destinations: [...current.destinations, blankDest()] }))}>Add destination</button>
         ) : null}
+        <label className="check">
+          <input type="checkbox" checked={form.pass_click_id} onChange={(e) => setField("pass_click_id", e.target.checked)} />
+          <span>Pass the click id to the destination. Each rotator URL and the fallback get the same id.</span>
+        </label>
+        <div className="form-grid two">
+          <label>Click id parameter
+            <input
+              value={form.click_id_param}
+              onChange={(e) => setField("click_id_param", e.target.value)}
+              pattern="[A-Za-z0-9_-]{1,32}"
+              maxLength={32}
+              required
+              spellCheck={false}
+            />
+          </label>
+        </div>
+        <p className="small muted">For ClickBank set param to tid</p>
+        <p className="small muted">A {"{click_id}"} token in a destination URL is replaced even when this is off.</p>
         <label className="check">
           <input type="checkbox" checked={form.disclosure_enabled} onChange={(e) => setField("disclosure_enabled", e.target.checked)} />
           <span>Show a commission disclosure before the redirect. The same page is shown to every visitor.</span>

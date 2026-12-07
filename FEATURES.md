@@ -20,7 +20,17 @@ CyClone Clix Tracker v1. Cloaking means a branded short URL. Every visitor of a 
 - Filters for date range, link, country, source, device, and bots.
 - Source report grouped by referrer host, UTM source, medium, campaign, and sub ID 1.
 - CSV export of the filtered click log and the source report.
-- Settings for the default disclosure text and a postback URL template. The secret value is not shown in the UI.
+- Settings for the default disclosure text and a postback URL template. The secret is shown masked. The full value stays in `POSTBACK_SECRET`.
+
+## Click id passthrough
+
+- Each link has `pass_click_id` and `click_id_param`. Links created before this change stay off (`pass_click_id` defaults to false in the database). The new-link form starts with the toggle on and the parameter set to `cid`. The parameter must match `[A-Za-z0-9_-]{1,32}`.
+- The click row is inserted before the redirect is returned. The id written on the destination is that row's short public id: 16 letters and digits, at most 24, unique, and indexed. The original click UUID is unchanged.
+- If a destination contains `{click_id}` anywhere, that token is replaced with the URL-encoded public id, including when the toggle is off. Rotator destinations and the fallback are handled the same way.
+- Otherwise, when the toggle is on, the redirect sets `<click_id_param>=<public id>` on the query string. Other parameters and the fragment stay. An existing value for that parameter is replaced.
+- Bot-flagged clicks still receive the id and stay flagged.
+- `GET /px/{click_id}` and `GET` or `POST /pb` accept the short public id or the click UUID. `amount`, `rev`, and `payout` all set revenue. A repeated `txid` still does not double-count.
+- Settings shows `/pb?click_id={tid}&amount={amount}&secret=` with the secret masked. For ClickBank, set the link parameter to `tid`.
 
 ## Explicitly not in v1
 
