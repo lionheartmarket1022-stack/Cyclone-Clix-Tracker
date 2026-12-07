@@ -38,6 +38,30 @@ export async function migrate() {
       client.release();
     }
   }
+  await ensureClickIdColumns();
+}
+
+// Re-applies migrations/002_click_id.sql on every run. ADD COLUMN IF NOT EXISTS
+// keeps this safe after the filename is already recorded in schema_migrations.
+async function ensureClickIdColumns() {
+  const sql = fs.readFileSync(path.join(root, "migrations", "002_click_id.sql"), "utf8");
+  const { getPool } = await import("../lib/db.js");
+  const client = await getPool().connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(sql);
+    await client.query("COMMIT");
+    console.log("click id columns ready");
+  } catch (err) {
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      /* connection already closed */
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -21,6 +21,7 @@ function redirectBody(overrides = {}) {
     type: "redirect",
     redirect_status: 302,
     network_warning_ack: true,
+    pass_click_id: false,
     destinations: [{ url: "https://example.com/offer", label: "Offer" }],
     ...overrides,
   };
@@ -569,5 +570,157 @@ describe("v1 acceptance", { concurrency: 1 }, () => {
       body: JSON.stringify({ email: process.env.ADMIN_EMAIL, password: "brand-new-pass" }),
     }), { ip: "198.51.100.71" });
     assert.equal(newPassword.status, 200);
+  });
+
+  it("passes the stored click id on the redirect and attributes a postback to that click", async () => {
+    await migrate();
+    const body = redirectBody({ slug: "auto-on" });
+    delete body.pass_click_id;
+    const created = await createLink(body);
+    assert.equal(created.pass_click_id, true);
+    assert.equal(created.click_id_param, "cid");
+
+    await createLink(redirectBody({
+      slug: "cb",
+      pass_click_id: true,
+      click_id_param: "tid",
+      destinations: [{ url: "https://example.com/offer?hop=1&tid=placeholder#buy", label: "Offer" }],
+    }));
+    const human = await hit("cb", { ip: "203.0.113.150" });
+    const click = (await clicksFor("cb"))[0];
+    assert.match(click.public_id, /^[a-z0-9]{1,24}$/);
+    assert.equal(click.public_id.length <= 24, true);
+    const humanUrl = new URL(human.location);
+    assert.equal(humanUrl.searchParams.get("tid"), click.public_id);
+    assert.equal(humanUrl.searchParams.get("hop"), "1");
+    assert.equal(humanUrl.searchParams.getAll("tid").length, 1);
+    assert.equal(humanUrl.hash, "#buy");
+    assert.equal(human.location.includes("placeholder"), false);
+
+    const secret = process.env.POSTBACK_SECRET;
+    const post = await handlePostback(new Request(
+      `https://tracker.example/pb?click_id=${click.public_id}&amount=12.50&txid=sale-1&secret=${secret}`,
+    ));
+    assert.equal(post.status, 200);
+    const postBody = await post.json();
+    assert.equal(postBody.duplicate, false);
+    assert.equal(postBody.converted, true);
+    assert.equal(postBody.revenue, 12.5);
+    const stored = await query("SELECT revenue, converted FROM clicks WHERE id = $1", [click.id]);
+    assert.equal(Number(stored[0].revenue), 12.5);
+    assert.equal(stored[0].converted, true);
+    const repeat = await handlePostback(new Request(
+      `https://tracker.example/pb?click_id=${click.public_id}&amount=99&txid=sale-1&secret=${secret}`,
+    ));
+    assert.equal((await repeat.json()).duplicate, true);
+    const still = await query("SELECT revenue FROM clicks WHERE id = $1", [click.id]);
+    assert.equal(Number(still[0].revenue), 12.5);
+    const txCount = await query("SELECT count(*)::int AS n FROM conversions WHERE txid = 'sale-1'");
+    assert.equal(txCount[0].n, 1);
+
+    const byUuid = await handlePostback(new Request(
+      `https://tracker.example/pb?click_id=${click.id}&amount=1&txid=sale-2&secret=${secret}`,
+    ));
+    assert.equal(byUuid.status, 200);
+    assert.equal((await byUuid.json()).duplicate, false);
+    const both = await query(
+      "SELECT count(*)::int AS n, coalesce(sum(revenue), 0) AS revenue FROM conversions WHERE click_id = $1",
+      [click.id],
+    );
+    assert.equal(both[0].n, 2);
+    assert.equal(Number(both[0].revenue), 13.5);
+
+    const pixel = await handlePixel(
+      new Request(`https://tracker.example/px/${click.public_id}?amount=4`),
+      { params: { click_id: click.public_id } },
+    );
+    assert.equal(pixel.status, 200);
+    const withPixel = await query("SELECT revenue FROM clicks WHERE id = $1", [click.id]);
+    assert.equal(Number(withPixel[0].revenue), 17.5);
+
+    const bot = await hit("cb", { ua: GOOGLEBOT, ip: "203.0.113.151" });
+    const botRow = (await clicksFor("cb")).at(-1);
+    assert.equal(botRow.is_bot, true);
+    assert.notEqual(botRow.public_id, click.public_id);
+    assert.equal(new URL(bot.location).searchParams.get("tid"), botRow.public_id);
+    const botPost = await handlePostback(new Request(
+      `https://tracker.example/pb?click_id=${botRow.public_id}&amount=3&txid=bot-sale&secret=${secret}`,
+    ));
+    assert.equal(botPost.status, 200);
+    const botStored = await query("SELECT is_bot, converted, revenue FROM clicks WHERE id = $1", [botRow.id]);
+    assert.equal(botStored[0].is_bot, true);
+    assert.equal(botStored[0].converted, true);
+    assert.equal(Number(botStored[0].revenue), 3);
+
+    await createLink(redirectBody({
+      slug: "token",
+      pass_click_id: false,
+      destinations: [{ url: "https://example.com/go/{click_id}?keep=1#done", label: "Token" }],
+    }));
+    const tokenHit = await hit("token", { ip: "203.0.113.152" });
+    const tokenRow = (await clicksFor("token"))[0];
+    const tokenUrl = new URL(tokenHit.location);
+    assert.equal(tokenUrl.pathname, `/go/${tokenRow.public_id}`);
+    assert.equal(tokenUrl.searchParams.get("keep"), "1");
+    assert.equal(tokenUrl.searchParams.get("cid"), null);
+    assert.equal(tokenUrl.hash, "#done");
+
+    await createLink(redirectBody({
+      slug: "spin-id",
+      type: "rotator",
+      pass_click_id: true,
+      click_id_param: "cid",
+      rotation_mode: "round_robin",
+      fallback_url: "https://example.com/fallback?keep=1",
+      destinations: [
+        { url: "https://example.com/a?x=1", label: "A" },
+        { url: "https://example.com/b#slot", label: "B" },
+      ],
+    }));
+    const spinA = await hit("spin-id", { ip: "203.0.113.160", ua: `${CHROME} spin-a` });
+    const spinB = await hit("spin-id", { ip: "203.0.113.161", ua: `${CHROME} spin-b` });
+    const spinRows = await query(
+      `SELECT d.label, c.public_id
+       FROM clicks c
+       JOIN link_destinations d ON d.id = c.destination_id
+       JOIN links l ON l.id = c.link_id
+       WHERE l.slug = 'spin-id'
+       ORDER BY d.label`,
+    );
+    assert.deepEqual(spinRows.map((row) => row.label), ["A", "B"]);
+    const urlA = new URL(spinA.location);
+    const urlB = new URL(spinB.location);
+    assert.equal(urlA.pathname, "/a");
+    assert.equal(urlA.searchParams.get("x"), "1");
+    assert.equal(urlA.searchParams.get("cid"), spinRows.find((row) => row.label === "A").public_id);
+    assert.equal(urlB.pathname, "/b");
+    assert.equal(urlB.hash, "#slot");
+    assert.equal(urlB.searchParams.get("cid"), spinRows.find((row) => row.label === "B").public_id);
+
+    await createLink(redirectBody({
+      slug: "disc-id",
+      pass_click_id: true,
+      click_id_param: "tid",
+      disclosure_enabled: true,
+      destinations: [{ url: "https://example.com/offer?hop=1#buy", label: "Offer" }],
+    }));
+    const disclosed = await hit("disc-id", { ip: "203.0.113.170" });
+    assert.match(disclosed.location, /\/d\/[0-9a-f-]{36}$/i);
+    const continued = await handleDisclosure(new Request(`${disclosed.location}?continue=1`));
+    const continuedUrl = new URL(continued.headers.get("location"));
+    const disclosedRow = (await clicksFor("disc-id"))[0];
+    assert.equal(continuedUrl.searchParams.get("tid"), disclosedRow.public_id);
+    assert.equal(continuedUrl.searchParams.get("hop"), "1");
+    assert.equal(continuedUrl.hash, "#buy");
+
+    const session = await signIn("203.0.113.181");
+    const settingsRes = await authed("/api/settings", session);
+    const settings = await settingsRes.json();
+    assert.match(settings.postback_template, /^https:\/\/tracker\.example\/pb\?click_id=\{tid\}&amount=\{amount\}&secret=te•+$/);
+    assert.equal(settings.postback_template.includes(secret), false);
+    const linkRes = await authed(`/api/links/${created.id}`, session);
+    const linkBody = await linkRes.json();
+    assert.match(linkBody.link.snippets.postback, /click_id=\{cid\}/);
+    assert.equal(linkBody.link.snippets.postback.includes(secret), false);
   });
 });

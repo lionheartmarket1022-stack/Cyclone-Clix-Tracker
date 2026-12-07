@@ -2,6 +2,10 @@
 
 v1 is the tracker itself: auth, branded redirects, rotators, click stats, conversions, and reports. The items below are later work. They are not part of v1 and should not be folded in quietly.
 
+## Shipped after v1
+
+- Click id passthrough. A link can append its short click id (or replace `{click_id}`) so a network postback can attribute the sale. ClickBank uses the parameter `tid`. Postback and pixel accept that id or the click UUID.
+
 ## Next, in a sensible order
 
 1. Netlify custom domain, and optional root-level slugs such as `/spring-sale`, after the owner approves the production cutover.
