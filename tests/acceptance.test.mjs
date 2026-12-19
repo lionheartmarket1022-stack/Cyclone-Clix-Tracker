@@ -570,4 +570,274 @@ describe("v1 acceptance", { concurrency: 1 }, () => {
     }), { ip: "198.51.100.71" });
     assert.equal(newPassword.status, 200);
   });
+
+  it("returns accurate read-only client stats and hides private fields", async () => {
+    await migrate();
+    await query("DELETE FROM schema_migrations WHERE filename = $1", ["003_public_stats.sql"]);
+    await migrate();
+    const columns = await query(
+      `SELECT column_name FROM information_schema.columns
+       WHERE table_name = 'links' AND column_name IN ('public_stats_enabled', 'public_stats_token')
+       ORDER BY column_name`,
+    );
+    assert.deepEqual(columns.map((row) => row.column_name), ["public_stats_enabled", "public_stats_token"]);
+    const index = await query("SELECT indexdef FROM pg_indexes WHERE indexname = 'links_public_stats_token_uq'");
+    assert.match(index[0].indexdef, /UNIQUE/i);
+
+    const link = await createLink(redirectBody({
+      slug: "client-view",
+      name: "Client Offer",
+      public_stats_enabled: true,
+    }));
+    assert.equal(link.public_stats_enabled, true);
+    assert.match(link.public_stats_token, /^[A-Za-z0-9_-]{24,}$/);
+
+    await createLink(redirectBody({
+      slug: "other-secret",
+      name: "Other Secret Link",
+      destinations: [{ url: "https://secret.example/offer", label: "Hidden" }],
+      public_stats_enabled: true,
+    }));
+    await hit("other-secret", {
+      ip: "203.0.113.99",
+      geo: { city: "Oslo", country: { code: "NO" }, subdivision: { code: "03" } },
+    });
+
+    await hit("client-view", {
+      ip: "203.0.113.10",
+      geo: { city: "Austin", country: { code: "US" }, subdivision: { code: "TX" } },
+      referrer: "https://secret-ref.example/a",
+      query: "?utm_source=hidden-source",
+    });
+    await hit("client-view", {
+      ip: "203.0.113.10",
+      geo: { city: "Austin", country: { code: "US" }, subdivision: { code: "TX" } },
+    });
+    await hit("client-view", {
+      ip: "203.0.113.11",
+      ua: `${CHROME} de`,
+      geo: { city: "Berlin", country: { code: "DE" }, subdivision: { code: "BE" } },
+    });
+    await hit("client-view", {
+      ip: "203.0.113.12",
+      geo: { city: "Dallas", country: { code: "US" }, subdivision: { code: "TX" } },
+    });
+    await hit("client-view", {
+      ip: "203.0.113.13",
+      geo: { city: "Nowhere", country: { code: "ZZ" }, subdivision: { code: "NA" } },
+    });
+    await hit("client-view", {
+      ip: "203.0.113.14",
+      ua: GOOGLEBOT,
+      geo: { city: "Botville", country: { code: "US" }, subdivision: { code: "TX" } },
+    });
+
+    const rows = await clicksFor("client-view");
+    const austinUnique = rows.find((row) => row.city === "Austin" && row.is_unique);
+    const austinRepeat = rows.find((row) => row.city === "Austin" && !row.is_unique && !row.is_bot);
+    const berlin = rows.find((row) => row.city === "Berlin");
+    const dallas = rows.find((row) => row.city === "Dallas");
+    const nowhere = rows.find((row) => row.city === "Nowhere");
+    assert.ok(austinUnique && austinRepeat && berlin && dallas && nowhere);
+    const today = new Date().toISOString().slice(0, 10);
+    const yesterdayDate = new Date();
+    yesterdayDate.setUTCDate(yesterdayDate.getUTCDate() - 1);
+    const yesterday = yesterdayDate.toISOString().slice(0, 10);
+    await query("UPDATE clicks SET ts = $2 WHERE id = $1", [austinUnique.id, `${today}T12:00:00.000Z`]);
+    await query("UPDATE clicks SET ts = $2 WHERE id = $1", [austinRepeat.id, `${today}T12:05:00.000Z`]);
+    await query("UPDATE clicks SET ts = $2 WHERE id = $1", [berlin.id, `${today}T12:10:00.000Z`]);
+    await query("UPDATE clicks SET ts = $2 WHERE id = $1", [dallas.id, `${yesterday}T12:00:00.000Z`]);
+    await query("UPDATE clicks SET ts = $2 WHERE id = $1", [nowhere.id, `${today}T12:15:00.000Z`]);
+    await query("UPDATE clicks SET country = NULL, city = NULL, region = NULL WHERE id = $1", [nowhere.id]);
+    await query("UPDATE clicks SET revenue = 88.88, converted = true WHERE id = $1", [berlin.id]);
+
+    const res = await handleApi(new Request(`https://tracker.example/api/public/stats/${link.public_stats_token}`));
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("cache-control") || "", /private/);
+    assert.match(res.headers.get("cache-control") || "", /no-store/);
+    const body = await res.json();
+    assert.deepEqual(Object.keys(body).sort(), ["cities", "countries", "from", "link", "recent_clicks", "series", "to", "totals"]);
+    assert.deepEqual(Object.keys(body.link).sort(), ["name", "short_url", "slug"]);
+    assert.equal(body.link.name, "Client Offer");
+    assert.equal(body.link.slug, "client-view");
+    assert.equal(body.link.short_url, "https://tracker.example/l/client-view");
+    assert.deepEqual(Object.keys(body.totals).sort(), ["raw", "unique"]);
+    assert.equal(body.totals.raw, 5);
+    assert.equal(body.totals.unique, 4);
+    assert.equal(body.series.length, 30);
+    assert.equal(body.series.at(-1).day, today);
+    assert.equal(body.series.at(-1).raw, 4);
+    assert.equal(body.series.at(-1).uniques, 3);
+    assert.equal(body.series.at(-2).day, yesterday);
+    assert.equal(body.series.at(-2).raw, 1);
+    assert.equal(body.series.at(-2).uniques, 1);
+    assert.deepEqual(Object.keys(body.series[0]).sort(), ["day", "raw", "uniques"]);
+    assert.deepEqual(body.countries.map((row) => [row.country, row.clicks, row.uniques, row.share]), [
+      ["US", 3, 2, 0.6],
+      ["DE", 1, 1, 0.2],
+      ["Unknown", 1, 1, 0.2],
+    ]);
+    assert.deepEqual(body.cities.map((row) => [row.city, row.country, row.region, row.clicks, row.uniques, row.share]), [
+      ["Austin", "US", "TX", 2, 1, 0.4],
+      ["Berlin", "DE", "BE", 1, 1, 0.2],
+      ["Dallas", "US", "TX", 1, 1, 0.2],
+      ["Unknown", "Unknown", null, 1, 1, 0.2],
+    ]);
+    assert.equal(body.recent_clicks.length, 5);
+    assert.deepEqual(Object.keys(body.recent_clicks[0]).sort(), ["browser", "city", "country", "device", "is_unique", "region", "ts"]);
+    assert.equal(body.recent_clicks[0].city, "Unknown");
+    assert.equal(body.recent_clicks[0].country, "Unknown");
+    assert.equal(body.recent_clicks[0].region, null);
+    assert.equal(body.recent_clicks[0].is_unique, true);
+    assert.equal(body.recent_clicks[1].city, "Berlin");
+    assert.equal(body.recent_clicks[1].device, "desktop");
+    assert.equal(body.recent_clicks[1].browser, "chrome");
+    assert.equal(body.recent_clicks[2].city, "Austin");
+    assert.equal(body.recent_clicks[2].is_unique, false);
+    assert.equal(body.recent_clicks.at(-1).city, "Dallas");
+
+    const dumped = JSON.stringify(body);
+    for (const secret of [
+      "https://example.com/offer",
+      "https://secret.example/offer",
+      "Other Secret Link",
+      "other-secret",
+      "secret-ref.example",
+      "hidden-source",
+      "owner@example.com",
+      "88.88",
+      "Oslo",
+      "Botville",
+      CHROME,
+      austinUnique.ip_hash,
+      berlin.ip_hash,
+      austinUnique.id,
+      berlin.id,
+      link.id,
+    ]) {
+      assert.equal(dumped.includes(secret), false, `leaked ${secret}`);
+    }
+    const keys = new Set();
+    const walk = (value) => {
+      if (Array.isArray(value)) value.forEach(walk);
+      else if (value && typeof value === "object") {
+        for (const [key, child] of Object.entries(value)) {
+          keys.add(key);
+          walk(child);
+        }
+      }
+    };
+    walk(body);
+    for (const key of ["ip_hash", "revenue", "conversions", "epc", "destination_url", "fallback_url", "user_agent", "referrer", "utm_source", "email", "id", "is_bot"]) {
+      assert.equal(keys.has(key), false, `key ${key}`);
+    }
+
+    const onlyYesterday = await handleApi(new Request(
+      `https://tracker.example/api/public/stats/${link.public_stats_token}?from=${yesterday}&to=${yesterday}`,
+    ));
+    const yesterdayBody = await onlyYesterday.json();
+    assert.equal(yesterdayBody.totals.raw, 1);
+    assert.equal(yesterdayBody.totals.unique, 1);
+    assert.equal(yesterdayBody.series.length, 1);
+    assert.equal(yesterdayBody.cities[0].city, "Dallas");
+
+    await query("UPDATE clicks SET ts = $2 WHERE id = $1", [dallas.id, `${utcDayOffset(-40)}T12:00:00.000Z`]);
+    const recentWindow = await handleApi(new Request(`https://tracker.example/api/public/stats/${link.public_stats_token}?range=30d`));
+    assert.equal((await recentWindow.json()).totals.raw, 4);
+    const allTime = await handleApi(new Request(`https://tracker.example/api/public/stats/${link.public_stats_token}?range=all`));
+    const allBody = await allTime.json();
+    assert.equal(allBody.totals.raw, 5);
+    assert.equal(allBody.from, utcDayOffset(-40));
+    const week = await handleApi(new Request(`https://tracker.example/api/public/stats/${link.public_stats_token}?range=7d`));
+    assert.equal((await week.json()).totals.raw, 4);
+
+    const unknown = await handleApi(new Request("https://tracker.example/api/public/stats/not-a-real-token-value"));
+    assert.equal(unknown.status, 404);
+    assert.deepEqual(await unknown.json(), { error: "Stats link not found." });
+    const shortToken = await handleApi(new Request("https://tracker.example/api/public/stats/abc"));
+    assert.equal(shortToken.status, 404);
+    assert.deepEqual(await shortToken.json(), { error: "Stats link not found." });
+    const fallback = await handleApi(new Request("https://tracker.example/api/public/stats/not-a-real-token-value/index.html"));
+    assert.equal(fallback.status, 404);
+    assert.deepEqual(await fallback.json(), { error: "Stats link not found." });
+    assert.match(fallback.headers.get("cache-control") || "", /private, no-store/);
+  });
+
+  it("disables and rotates a client stats link without exposing it to anonymous mutations", async () => {
+    const session = await signIn("203.0.113.80");
+    const created = await authed("/api/links", {
+      method: "POST",
+      body: redirectBody({ slug: "share-me", name: "Share Me", public_stats_enabled: true }),
+      cookie: session.cookie,
+      csrf: session.data.csrf,
+    });
+    assert.equal(created.status, 201);
+    const link = (await created.json()).link;
+    assert.equal(link.public_stats_enabled, true);
+    assert.match(link.public_stats_token, /^[A-Za-z0-9_-]{24}$/);
+    const token = link.public_stats_token;
+
+    const open = await handleApi(new Request(`https://tracker.example/api/public/stats/${token}`));
+    assert.equal(open.status, 200);
+
+    const noCsrf = await authed(`/api/links/${link.id}/public-stats/rotate`, {
+      method: "POST",
+      body: {},
+      cookie: session.cookie,
+    });
+    assert.equal(noCsrf.status, 403);
+    const anonRotate = await handleApi(new Request(`https://tracker.example/api/links/${link.id}/public-stats/rotate`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    }));
+    assert.equal(anonRotate.status, 401);
+
+    const disabled = await authed(`/api/links/${link.id}`, {
+      method: "PATCH",
+      body: redirectBody({ slug: "share-me", name: "Share Me", public_stats_enabled: false }),
+      cookie: session.cookie,
+      csrf: session.data.csrf,
+    });
+    assert.equal(disabled.status, 200);
+    const disabledLink = (await disabled.json()).link;
+    assert.equal(disabledLink.public_stats_enabled, false);
+    assert.equal(disabledLink.public_stats_token, token);
+    const hidden = await handleApi(new Request(`https://tracker.example/api/public/stats/${token}`));
+    assert.equal(hidden.status, 404);
+    assert.deepEqual(await hidden.json(), { error: "Stats link not found." });
+
+    const reenabled = await authed(`/api/links/${link.id}`, {
+      method: "PUT",
+      body: redirectBody({ slug: "share-me", name: "Share Me", public_stats_enabled: true }),
+      cookie: session.cookie,
+      csrf: session.data.csrf,
+    });
+    assert.equal((await reenabled.json()).link.public_stats_token, token);
+    const restored = await handleApi(new Request(`https://tracker.example/api/public/stats/${token}`));
+    assert.equal(restored.status, 200);
+
+    const rotated = await authed(`/api/links/${link.id}/public-stats/rotate`, {
+      method: "POST",
+      body: {},
+      cookie: session.cookie,
+      csrf: session.data.csrf,
+    });
+    assert.equal(rotated.status, 200);
+    const nextToken = (await rotated.json()).link.public_stats_token;
+    assert.match(nextToken, /^[A-Za-z0-9_-]{24}$/);
+    assert.notEqual(nextToken, token);
+    const oldGone = await handleApi(new Request(`https://tracker.example/api/public/stats/${token}`));
+    assert.equal(oldGone.status, 404);
+    assert.deepEqual(await oldGone.json(), { error: "Stats link not found." });
+    const fresh = await handleApi(new Request(`https://tracker.example/api/public/stats/${nextToken}`));
+    assert.equal(fresh.status, 200);
+    assert.equal((await fresh.json()).link.slug, "share-me");
+  });
 });
+
+function utcDayOffset(offset) {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() + offset);
+  return date.toISOString().slice(0, 10);
+}

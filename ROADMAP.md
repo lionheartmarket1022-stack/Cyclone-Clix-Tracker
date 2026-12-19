@@ -2,6 +2,10 @@
 
 v1 is the tracker itself: auth, branded redirects, rotators, click stats, conversions, and reports. The items below are later work. They are not part of v1 and should not be folded in quietly.
 
+## Shipped since v1
+
+- Read-only client stats links. An operator can share `/s/{token}` for one link. The page shows clicks, uniques, country, and city. It does not show revenue, destinations, or other links.
+
 ## Next, in a sensible order
 
 1. Netlify custom domain, and optional root-level slugs such as `/spring-sale`, after the owner approves the production cutover.

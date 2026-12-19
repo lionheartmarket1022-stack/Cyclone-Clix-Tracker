@@ -57,6 +57,11 @@ export function percent(value) {
   return `${(Number(value || 0) * 100).toFixed(1)}%`;
 }
 
+export async function copyText(value) {
+  if (!navigator.clipboard?.writeText) throw new Error("Clipboard is not available.");
+  await navigator.clipboard.writeText(value);
+}
+
 export function stamp(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, money } from "../api";
+import { api, copyText, money } from "../api";
 
 function blankDest() {
   return { label: "", url: "", weight: 1, click_cap: "", is_active: true };
@@ -18,6 +18,7 @@ const empty = {
   network_warning_ack: false,
   bot_filter_enabled: true,
   is_active: true,
+  public_stats_enabled: false,
   destinations: [blankDest()],
 };
 
@@ -28,6 +29,8 @@ export function LinkEditPage() {
   const [link, setLink] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [statsNote, setStatsNote] = useState("");
 
   useEffect(() => {
     if (!id) return;
@@ -46,6 +49,7 @@ export function LinkEditPage() {
           network_warning_ack: payload.link.network_warning_ack,
           bot_filter_enabled: payload.link.bot_filter_enabled,
           is_active: payload.link.is_active,
+          public_stats_enabled: payload.link.public_stats_enabled,
           destinations: payload.link.destinations.map((dest) => ({
             id: dest.id,
             label: dest.label || "",
@@ -86,6 +90,7 @@ export function LinkEditPage() {
       redirect_status: Number(form.redirect_status),
       fallback_url: form.fallback_url || null,
       disclosure_text: form.disclosure_text || null,
+      public_stats_enabled: form.public_stats_enabled,
       destinations: form.destinations.map((dest) => ({
         ...dest,
         weight: Number(dest.weight || 1),
@@ -98,6 +103,81 @@ export function LinkEditPage() {
         : await api("/api/links", { method: "POST", body: payload });
       navigate(`/links/${saved.link.id}`, { replace: true });
       setLink(saved.link);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function statsUrl(token) {
+    return `${window.location.origin}/s/${token}`;
+  }
+
+  async function onTogglePublicStats(enabled) {
+    setField("public_stats_enabled", enabled);
+    setStatsNote("");
+    if (!id || !link) return;
+    setBusy(true);
+    setError("");
+    try {
+      const saved = await api(`/api/links/${id}`, {
+        method: "PUT",
+        body: {
+          name: link.name,
+          slug: link.slug,
+          type: link.type,
+          redirect_status: link.redirect_status,
+          rotation_mode: link.rotation_mode,
+          fallback_url: link.fallback_url,
+          disclosure_enabled: link.disclosure_enabled,
+          disclosure_text: link.disclosure_text,
+          network_warning_ack: link.network_warning_ack,
+          bot_filter_enabled: link.bot_filter_enabled,
+          is_active: link.is_active,
+          public_stats_enabled: enabled,
+          destinations: link.destinations.map((dest) => ({
+            id: dest.id,
+            label: dest.label,
+            url: dest.url,
+            weight: dest.weight,
+            click_cap: dest.click_cap,
+            is_active: dest.is_active,
+          })),
+        },
+      });
+      setLink(saved.link);
+      setField("public_stats_enabled", saved.link.public_stats_enabled);
+    } catch (err) {
+      setField("public_stats_enabled", !enabled);
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onCopyStats() {
+    if (!link?.public_stats_token) return;
+    try {
+      await copyText(statsUrl(link.public_stats_token));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (err) {
+      setError(err.message || "Could not copy the stats link.");
+    }
+  }
+
+  async function onRotateStats() {
+    if (!id) return;
+    if (!window.confirm("Regenerate the client stats link? The current URL will stop working immediately.")) return;
+    setBusy(true);
+    setError("");
+    setStatsNote("");
+    try {
+      const saved = await api(`/api/links/${id}/public-stats/rotate`, { method: "POST", body: {} });
+      setLink(saved.link);
+      setCopied(false);
+      setStatsNote("New link ready. The previous URL no longer works.");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -145,6 +225,36 @@ export function LinkEditPage() {
           </article>
         </div>
       ) : null}
+      <article className="card" style={{ marginBottom: 16 }}>
+        <h2>Client stats link</h2>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={form.public_stats_enabled}
+            disabled={busy}
+            onChange={(e) => onTogglePublicStats(e.target.checked)}
+          />
+          <span>Allow anyone with this link to view read-only clicks and visitor locations</span>
+        </label>
+        {link?.public_stats_enabled && link.public_stats_token ? (
+          <>
+            <code>{statsUrl(link.public_stats_token)}</code>
+            <div className="stats-actions">
+              <button className="btn-secondary" type="button" onClick={onCopyStats}>{copied ? "Copied" : "Copy"}</button>
+              <a className="btn-ghost" href={`/s/${link.public_stats_token}`} target="_blank" rel="noreferrer">Open preview</a>
+              <button className="btn-ghost" type="button" onClick={onRotateStats} disabled={busy}>Regenerate link</button>
+            </div>
+            <p className="small muted">Clients see clicks and visitor locations only. Destinations, revenue, and other links stay private.</p>
+            {statsNote ? <p className="ok">{statsNote}</p> : null}
+          </>
+        ) : (
+          <p className="small muted">
+            {form.public_stats_enabled && !id
+              ? "Save the link to create the shareable URL."
+              : "Off. The client page returns not found until you turn this on."}
+          </p>
+        )}
+      </article>
       {link?.destinations?.length ? (
         <div className="card" style={{ marginBottom: 16 }}>
           <h2>Destination split</h2>

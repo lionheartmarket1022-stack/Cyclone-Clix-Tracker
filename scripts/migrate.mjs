@@ -6,6 +6,15 @@ import { closePool, query } from "../lib/db.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
+// Numeric sort keeps 001, 002, 003, 010 in filename order.
+export function sortMigrationFiles(names) {
+  return names
+    .filter((name) => name.endsWith(".sql"))
+    .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+}
+
+// Applies every migration in order. A filename already recorded in schema_migrations is skipped,
+// so re-running this script is a no-op for migrations that already succeeded.
 export async function migrate() {
   loadDotEnv(path.join(root, ".env"));
   await query(`
@@ -15,7 +24,7 @@ export async function migrate() {
     )
   `);
   const dir = path.join(root, "migrations");
-  const files = fs.readdirSync(dir).filter((name) => name.endsWith(".sql")).sort();
+  const files = sortMigrationFiles(fs.readdirSync(dir));
   for (const file of files) {
     const seen = await query("SELECT 1 FROM schema_migrations WHERE filename = $1", [file]);
     if (seen.length) {

@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { detectBot } from "../lib/bot.js";
 import { toCsv } from "../lib/csv.js";
+import { generatePublicStatsToken } from "../lib/links.js";
+import { resolvePublicStatsRange } from "../lib/public-stats.js";
 import { chooseDestination } from "../lib/rotator.js";
 import { validateHttpsUrl, validateSlug } from "../lib/slug.js";
+import { sortMigrationFiles } from "../scripts/migrate.mjs";
 import { parseUa } from "../lib/ua.js";
 
 const CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
@@ -101,5 +104,73 @@ describe("shell markup", () => {
     assert.match(html, /CyClone Clix Tracker/);
     assert.equal(html.includes("DATABASE_URL"), false);
     assert.equal(html.includes("POSTBACK_SECRET"), false);
+  });
+});
+
+describe("client stats tokens and ranges", () => {
+  it("generates a 24-character URL-safe token", () => {
+    const tokens = new Set();
+    for (let i = 0; i < 20; i += 1) {
+      const token = generatePublicStatsToken();
+      assert.equal(token.length, 24);
+      assert.match(token, /^[A-Za-z0-9_-]{24}$/);
+      tokens.add(token);
+    }
+    assert.equal(tokens.size, 20);
+  });
+
+  it("defaults to 30 days and honors 7d, 90d, all, and explicit dates", () => {
+    const now = new Date("2026-12-19T15:00:00Z");
+    const span = (from, to) => (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000;
+    const fallback = resolvePublicStatsRange(new URLSearchParams(), { now });
+    assert.equal(fallback.to, "2026-12-19");
+    assert.equal(span(fallback.from, fallback.to), 29);
+    const week = resolvePublicStatsRange(new URLSearchParams("range=7d"), { now });
+    assert.equal(span(week.from, week.to), 6);
+    const quarter = resolvePublicStatsRange(new URLSearchParams("range=90d"), { now });
+    assert.equal(span(quarter.from, quarter.to), 89);
+    const all = resolvePublicStatsRange(new URLSearchParams("range=all"), { now, earliest: "2025-01-02" });
+    assert.deepEqual(all, { from: "2025-01-02", to: "2026-12-19" });
+    const explicit = resolvePublicStatsRange(new URLSearchParams("from=2026-12-01&to=2026-12-03"), { now });
+    assert.deepEqual(explicit, { from: "2026-12-01", to: "2026-12-03" });
+    assert.throws(() => resolvePublicStatsRange(new URLSearchParams("range=1d"), { now }), /7d, 30d, 90d, or all/);
+    assert.throws(() => resolvePublicStatsRange(new URLSearchParams("from=2026-12-04&to=2026-12-01"), { now }), /on or before/);
+  });
+
+  it("sorts migration files in numeric order and ships 003_public_stats.sql", () => {
+    assert.deepEqual(
+      sortMigrationFiles(["010_later.sql", "003_public_stats.sql", "2_early.sql", "readme.txt"]),
+      ["2_early.sql", "003_public_stats.sql", "010_later.sql"],
+    );
+    const names = readdirSync(new URL("../migrations", import.meta.url));
+    assert.ok(names.includes("001_init.sql"));
+    assert.ok(names.includes("003_public_stats.sql"));
+    const sql = readFileSync(new URL("../migrations/003_public_stats.sql", import.meta.url), "utf8");
+    assert.match(sql, /public_stats_enabled/);
+    assert.match(sql, /public_stats_token/);
+    assert.match(sql, /IF NOT EXISTS/);
+  });
+});
+
+describe("client stats routing", () => {
+  it("keeps the public page outside the authenticated shell and routes the API", () => {
+    const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+    const tokenRoute = app.indexOf('path="/s/:token"');
+    const shell = app.indexOf("element={<Shell />}");
+    assert.ok(tokenRoute !== -1);
+    assert.ok(tokenRoute < shell);
+    const page = readFileSync(new URL("../src/pages/PublicStats.jsx", import.meta.url), "utf8");
+    assert.match(page, /fetch\(`/);
+    assert.equal(page.includes("/login"), false);
+    assert.equal(page.includes("window.location.assign"), false);
+    assert.equal(page.includes('from "../api"'), false);
+    assert.match(page, /Stats link not found or disabled/);
+    assert.match(page, /\/brand\/logo\.png/);
+    const fn = readFileSync(new URL("../netlify/functions/api.js", import.meta.url), "utf8");
+    assert.match(fn, /\/api\/public\/stats\/\*/);
+    assert.match(fn, /\/api\/links\/\*\/public-stats\/rotate/);
+    const toml = readFileSync(new URL("../netlify.toml", import.meta.url), "utf8");
+    assert.match(toml, /from = "\/s\/\*"/);
+    assert.match(toml, /to = "\/index.html"/);
   });
 });
