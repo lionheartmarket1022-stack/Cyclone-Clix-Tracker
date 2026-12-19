@@ -1,14 +1,25 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, money } from "../api";
+import { api, copyText, money } from "../api";
 
 export function LinksPage() {
   const [links, setLinks] = useState(null);
   const [error, setError] = useState("");
+  const [copiedId, setCopiedId] = useState("");
 
   useEffect(() => {
     api("/api/links").then((payload) => setLinks(payload.links)).catch((err) => setError(err.message));
   }, []);
+
+  async function copyClientStats(link) {
+    try {
+      await copyText(`${window.location.origin}/s/${link.public_stats_token}`);
+      setCopiedId(link.id);
+      setTimeout(() => setCopiedId((current) => (current === link.id ? "" : current)), 2000);
+    } catch (err) {
+      setError(err.message || "Could not copy the stats link.");
+    }
+  }
 
   return (
     <section>
@@ -26,7 +37,7 @@ export function LinksPage() {
         <div className="table-wrap">
           <table>
             <thead>
-              <tr><th>Name</th><th>Slug</th><th>Type</th><th>Clicks</th><th>Conv.</th><th>Revenue</th><th>Status</th></tr>
+              <tr><th>Name</th><th>Slug</th><th>Type</th><th>Clicks</th><th>Conv.</th><th>Revenue</th><th>Status</th><th>Share</th></tr>
             </thead>
             <tbody>
               {links.map((link) => (
@@ -40,6 +51,15 @@ export function LinksPage() {
                   <td>
                     <span className="badge">{link.is_active ? "Active" : "Paused"}</span>
                     {link.network_warning_ack ? <span className="badge warn">Network warning acknowledged</span> : null}
+                  </td>
+                  <td>
+                    {link.public_stats_enabled && link.public_stats_token ? (
+                      <button className="btn-ghost btn-small" type="button" onClick={() => copyClientStats(link)}>
+                        {copiedId === link.id ? "Copied" : "Copy client stats"}
+                      </button>
+                    ) : (
+                      <span className="muted small">—</span>
+                    )}
                   </td>
                 </tr>
               ))}

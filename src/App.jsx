@@ -8,6 +8,7 @@ import { LinkEditPage } from "./pages/LinkEdit";
 import { ClicksPage } from "./pages/Clicks";
 import { SourcesPage } from "./pages/Sources";
 import { SettingsPage } from "./pages/Settings";
+import { PublicStatsPage } from "./pages/PublicStats";
 
 function Shell() {
   const navigate = useNavigate();
@@ -64,6 +65,8 @@ export function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        {/* Outside Shell so a missing stats link never bounces to /login. */}
+        <Route path="/s/:token" element={<PublicStatsPage />} />
         <Route element={<Shell />}>
           <Route path="/" element={<DashboardPage />} />
           <Route path="/links" element={<LinksPage />} />

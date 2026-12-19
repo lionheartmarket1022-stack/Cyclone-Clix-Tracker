@@ -272,6 +272,127 @@ code, .snippet {
   .stats { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 
+.btn-small {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 0.82rem;
+}
+
+.center { text-align: center; }
+
+.public-stats {
+  min-height: 100vh;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 28px 16px 56px;
+}
+
+.public-stats .logo {
+  width: min(280px, 72%);
+  margin: 0 auto 16px;
+}
+
+.public-head {
+  text-align: center;
+  margin-bottom: 18px;
+}
+
+.public-head h1 {
+  font-size: clamp(1.7rem, 5vw, 2.5rem);
+  text-shadow: 0 0 18px rgba(249, 229, 53, 0.22);
+}
+
+.public-head .short-url { word-break: break-all; }
+
+.range-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin: 14px 0;
+}
+
+.public-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.share {
+  display: grid;
+  grid-template-columns: minmax(36px, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+.share-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(0, 78, 13, 0.75);
+  border: 1px solid var(--green-dark);
+  overflow: hidden;
+}
+
+.share-bar > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--green-mid), var(--gold));
+  border-radius: inherit;
+}
+
+.public-missing {
+  text-align: center;
+  padding: 28px 18px;
+}
+
+.public-stats .table-wrap table {
+  min-width: 0;
+  width: 100%;
+}
+
+.public-stats th,
+.public-stats td {
+  padding: 8px;
+}
+
+.traffic-list { display: grid; gap: 0; }
+
+.traffic-head,
+.traffic-row {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 0.8fr;
+  gap: 8px;
+  padding: 10px 4px;
+  border-bottom: 1px solid rgba(0, 78, 13, 0.7);
+}
+
+.traffic-head {
+  color: var(--gold-mid);
+  font-weight: 600;
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+}
+
+.traffic-row:last-child { border-bottom: 0; }
+
+.stats-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+@media (max-width: 640px) {
+  .public-kpis { grid-template-columns: 1fr; }
+  .public-stats { padding: 18px 12px 40px; }
+  .public-stats th,
+  .public-stats td { padding: 8px 6px; font-size: 0.92rem; }
+  .traffic-head { display: none; }
+  .traffic-row {
+    grid-template-columns: 1fr;
+    gap: 2px;
+    padding: 12px 2px;
+  }
+  .traffic-row .traffic-device { color: var(--text-muted); }
+}
+
 @media (max-width: 860px) {
   .shell { grid-template-columns: 1fr; }
   .topbar { display: flex; }

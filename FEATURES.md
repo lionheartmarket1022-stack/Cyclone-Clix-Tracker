@@ -22,6 +22,14 @@ CyClone Clix Tracker v1. Cloaking means a branded short URL. Every visitor of a 
 - CSV export of the filtered click log and the source report.
 - Settings for the default disclosure text and a postback URL template. The secret value is not shown in the UI.
 
+## Client stats links
+
+An operator can turn on a read-only stats link for one short link. The URL is `/s/{token}`. The token is 24 URL-safe characters from `crypto.randomBytes(18)`. Anyone with the URL sees that link's name, click and unique totals, a daily chart, top countries, top cities, and the latest 25 visits (time, location, device). They do not see destinations, rotator targets, revenue, conversions, other links, IP hashes, referrers, or UTM values.
+
+Bot-flagged clicks are left out, matching the dashboard default. The page needs no login. A missing or disabled token returns 404 and does not send the visitor to the login screen. Regenerating the token invalidates the old URL immediately. Turning the share off keeps the token stored, but the public page and `GET /api/public/stats/:token` answer 404 until it is turned on again.
+
+Apply `migrations/003_public_stats.sql` with `npm run migrate` before using this feature. The migration is safe to re-run.
+
 ## Explicitly not in v1
 
 See `ROADMAP.md`. Page builders, member areas, autoresponders, multi-user seats, and realtime dashboards are out of scope.

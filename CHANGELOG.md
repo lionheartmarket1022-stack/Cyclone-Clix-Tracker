@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0
+
+- Shareable read-only client stats. Each link can publish `/s/{token}` with clicks, unique visitors, a daily chart, top countries, top cities, and recent locations.
+- The public page and `GET /api/public/stats/:token` need no login. A missing or disabled token returns 404 and does not redirect to login. Revenue, destinations, referrers, IP hashes, and other links are omitted.
+- Turning the share off hides the page. Regenerating the token invalidates the previous URL immediately.
+- Schema: `migrations/003_public_stats.sql` adds `links.public_stats_enabled` and `links.public_stats_token`. `npm run migrate` applies every migration in order and is safe to re-run.
+
 ## 1.0.0
 
 - First release of CyClone Clix Tracker.

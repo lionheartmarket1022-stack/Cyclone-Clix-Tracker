@@ -28,7 +28,14 @@
     Permissions-Policy = "camera=(), microphone=(), geolocation=()"
     X-Robots-Tag = "noindex"
 
-# Functions and Edge Functions with explicit paths are matched before this rewrite.
+# Functions and Edge Functions with explicit paths are matched before these rewrites.
+# `/api/public/stats/:token` and `/api/links/:id/public-stats/rotate` are served by
+# netlify/functions/api.js. `/s/:token` is a public SPA page and must reach index.html.
+[[redirects]]
+  from = "/s/*"
+  to = "/index.html"
+  status = 200
+
 [[redirects]]
   from = "/*"
   to = "/index.html"
